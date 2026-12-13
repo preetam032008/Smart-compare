@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Campus Price Check</title>
+<style>
+/* layout: header, then item picker beside the comparison sheet; shopping list below */
+:root{--bg:#f3f5fb;--card:#fff;--fg:#17213f;--muted:#566080;--line:#d5daea;--ink:#2338a8;--on-ink:#fff;--mark:#ffe45c;--on-mark:#2b2500;
+--display:"Bricolage Grotesque",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10152a;--card:#181f3a;--fg:#e9ecf8;--muted:#a3abc9;--line:#313a5e;--ink:#9db0ff;--on-ink:#10152a;--mark:#e8cc3d;--on-mark:#231e00;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10152a;--card:#181f3a;--fg:#e9ecf8;--muted:#a3abc9;--line:#313a5e;--ink:#9db0ff;--on-ink:#10152a;--mark:#e8cc3d;--on-mark:#231e00;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--body);padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto;display:grid;gap:24px}
+h1{font:800 clamp(30px,6vw,48px)/1.05 var(--display);margin:0 0 8px;letter-spacing:-.02em}
+h1 span{background:linear-gradient(transparent 60%,var(--mark) 60%)}
+h2{font:600 20px/1.2 var(--display);margin:0 0 12px}
+p{margin:0;color:var(--muted);max-width:62ch}
+.cols{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;min-width:0}
+input,select,button{font:inherit;color:inherit}
+input,select{width:100%;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px 10px}
+button,.go{cursor:pointer;border-radius:6px;border:1px solid var(--line);background:transparent;padding:7px 12px;text-decoration:none;color:var(--fg);display:inline-block}
+.primary{background:var(--ink);border-color:var(--ink);color:var(--on-ink);font-weight:600}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#items{max-height:380px;overflow:auto;margin-top:10px;display:grid;gap:2px}
+#items h3{font-size:13px;color:var(--muted);margin:10px 0 2px}
+#items button{border:0;text-align:left;width:100%}
+#items button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 110px 100px 90px;gap:8px;align-items:center;padding:9px 8px;border-top:1px solid var(--line)}
+.row b{font-weight:600}
+.row.best{background:var(--mark);color:var(--on-mark);border-radius:6px}
+.row.best .go,.row.best b{color:var(--on-mark);border-color:var(--on-mark)}
+.row.best input{background:var(--card);color:var(--fg)}
+.total{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.head{font-size:13px;color:var(--muted);border:0}
+@media(max-width:560px){.row{grid-template-columns:1fr 1fr}.head{display:none}.total{text-align:left}}
+.result{margin:14px 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+body{margin:0}
+#results{display:grid;gap:10px;margin-top:14px}
+.card{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:10px}
+.card img{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:6px}
+.card small{display:block;color:var(--muted)}
+.card.best{background:var(--mark);color:var(--on-mark)}
+.card.best small,.card.best button{color:var(--on-mark);border-color:var(--on-mark)}
+.amount{text-align:right;font:600 18px var(--display)}
+.bar{display:flex;gap:8px;margin-top:6px}
+@media(max-width:480px){.card{grid-template-columns:56px minmax(0,1fr)}.card img{width:56px;height:56px}.amount{grid-column:2;text-align:left}}
+</style>
+</head><body>
+<div class="wrap">
+<header><h1>Campus <span>Price Check</span></h1><p>Prices for study supplies from online stores, shown right here. Updated twice a week.</p></header>
+<div class="cols">
+<section><h2>Pick an item</h2><input id="filter" type="search" placeholder="Filter items" aria-label="Filter study items"><div id="items"></div></section>
+<section><h2 id="name">Prices</h2>
+<p id="status" aria-live="polite" style="margin-top:12px">Pick an item to see its prices.</p><div id="results"></div></section>
+</div>
+<section><h2>My shopping list</h2><ul id="list"></ul><p id="sum"></p></section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const el=(t,props={},...kids)=>{const n=Object.assign(document.createElement(t),props);n.append(...kids);return n};
+const rs=n=>"₹"+n.toLocaleString("en-IN");
+let DATA={groups:{},items:{}},item="",list=[];
+try{list=JSON.parse(localStorage.getItem("cpc-live-list"))||[]}catch{}
+
+function items(){
+  const f=$("filter").value.trim().toLowerCase(),box=$("items");box.textContent="";
+  for(const[group,names]of Object.entries(DATA.groups)){
+    const match=names.filter(n=>(group+" "+n).toLowerCase().includes(f));
+    if(!match.length)continue;
+    box.append(el("h3",{textContent:group}));
+    match.forEach(n=>{const b=el("button",{type:"button",textContent:n,onclick:()=>{item=n;items();search()}});b.setAttribute("aria-pressed",n===item);box.append(b)});
+  }
+}
+function search(){
+  $("name").textContent=item;$("results").textContent="";
+  const data=DATA.items[item];
+  if(!data){$("status").textContent="No prices saved for this item yet.";return}
+  show(data);
+}
+function show({results,time}){
+  if(!results.length){$("status").textContent="No prices found. Try a different brand or model.";return}
+  $("status").textContent=results.length+" offers, lowest price first. Fetched "+new Date(time*1000).toLocaleString("en-IN")+". Check that model and pack size match. Delivery charges may be extra.";
+  results.forEach((r,i)=>{
+    const info=[r.store,r.rating?"★ "+r.rating+(r.reviews?" ("+r.reviews+")":""):"",r.delivery].filter(Boolean).join(" · ");
+    $("results").append(el("div",{className:"card"+(i===0?" best":"")},
+      el("img",{src:r.image,alt:"",loading:"lazy"}),
+      el("div",{},el("b",{textContent:r.title}),el("small",{textContent:info}),i===0?el("small",{textContent:"Lowest listed price"}):""),
+      el("div",{className:"amount"},rs(r.price),el("br"),el("button",{type:"button",textContent:"Add",onclick:()=>{list.push({title:r.title,store:r.store,price:r.price});drawList()}}))));
+  });
+}
+function drawList(){
+  try{localStorage.setItem("cpc-live-list",JSON.stringify(list))}catch{}
+  const ul=$("list");ul.textContent="";
+  list.forEach((x,i)=>ul.append(el("li",{},el("span",{textContent:x.title+" · "+x.store+" · "+rs(x.price)}),el("button",{textContent:"Remove",onclick:()=>{list.splice(i,1);drawList()}}))));
+  $("sum").textContent=list.length?"Total: "+rs(+list.reduce((a,x)=>a+x.price,0).toFixed(2)):"Nothing added yet.";
+}
+$("filter").oninput=items;
+drawList();
+fetch("prices.json",{cache:"no-cache"}).then(r=>r.json()).then(d=>{DATA=d;items()}).catch(()=>{$("status").textContent="Prices aren't available yet. Run the price update on GitHub."});
+</script>
+</body></html>
